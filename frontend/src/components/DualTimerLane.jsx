@@ -1,5 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { formatTimeMs } from '../utils/ranking';
+import { formatTimeMs, MISSION_OPTIONS, FULL_MISSION_VALUE } from '../utils/ranking';
+
+function buildGroupIdentity(rawGroup) {
+  const cleaned = String(rawGroup || '').trim();
+  if (!cleaned) {
+    return { participantId: '', teamName: '' };
+  }
+  const idSuffix = /^\d+$/.test(cleaned) ? cleaned.padStart(3, '0') : cleaned.toUpperCase();
+  return {
+    participantId: `TIM-${idSuffix}`,
+    teamName: `Kelompok ${cleaned}`,
+  };
+}
+
+function extractGroupNumber(teamName, participantId) {
+  if (teamName && teamName.startsWith('Kelompok ')) {
+    return teamName.slice('Kelompok '.length).trim();
+  }
+  if (teamName) return teamName.trim();
+  if (participantId && participantId.startsWith('TIM-')) {
+    return participantId.slice(4).replace(/^0+(?=\d)/, '');
+  }
+  return '';
+}
 
 export default function DualTimerLane({
   laneKey = 'A',
@@ -19,15 +42,16 @@ export default function DualTimerLane({
   const [isPaused, setIsPaused] = useState(false);
   const [mode, setMode] = useState('pertandingan'); // 'pertandingan' | 'persiapan'
 
-  const [participantId, setParticipantId] = useState('');
-  const [teamName, setTeamName] = useState('');
-  const [completedMissions, setCompletedMissions] = useState(1);
+  const [groupNumber, setGroupNumber] = useState('');
+  const [completedMissions, setCompletedMissions] = useState(0);
 
   const intervalRef = useRef(null);
   const startTimeRef = useRef(0);
   const lastLocalActionRef = useRef(0);
+  const lastSyncedUpdatedAtRef = useRef(null);
   const editingFieldRef = useRef(null);
   const metaDebounceRef = useRef(null);
+  const completedMissionsRef = useRef(0);
 
   const startLocalTicker = (baseElapsed, startedAtServerMs) => {
     if (intervalRef.current) clearInterval(intervalRef.current);
@@ -42,8 +66,12 @@ export default function DualTimerLane({
   // Sinkronkan state timer dari server (saat HP/Laptop lain menekan Start/Jeda/Reset)
   useEffect(() => {
     if (!syncedTimer) return;
-    // Abaikan hasil poll lama sesaat setelah aksi lokal (hindari flicker)
-    if (Date.now() - lastLocalActionRef.current < 700) return;
+    // Abaikan hasil poll lama sesaat setelah aksi lokal (hindari flicker / reset dropdown)
+    if (Date.now() - lastLocalActionRef.current < 2000) return;
+
+    const updatedKey = `${syncedTimer.updatedAt || ''}_${syncedTimer.isRunning}_${syncedTimer.elapsedMs}_${syncedTimer.startedAtMs}_${syncedTimer.completedMissions}_${syncedTimer.teamName}_${syncedTimer.mode}`;
+    if (lastSyncedUpdatedAtRef.current === updatedKey) return;
+    lastSyncedUpdatedAtRef.current = updatedKey;
 
     if (syncedTimer.isRunning) {
       setIsRunning(true);
@@ -63,11 +91,11 @@ export default function DualTimerLane({
     if (syncedTimer.mode && syncedTimer.mode !== mode) {
       setMode(syncedTimer.mode);
     }
-    if (editingFieldRef.current !== 'participantId' && syncedTimer.participantId !== undefined) {
-      setParticipantId(syncedTimer.participantId || '');
-    }
-    if (editingFieldRef.current !== 'teamName' && syncedTimer.teamName !== undefined) {
-      setTeamName(syncedTimer.teamName || '');
+    if (
+      editingFieldRef.current !== 'groupNumber' &&
+      (syncedTimer.teamName !== undefined || syncedTimer.participantId !== undefined)
+    ) {
+      setGroupNumber(extractGroupNumber(syncedTimer.teamName, syncedTimer.participantId));
     }
     if (
       editingFieldRef.current !== 'completedMissions' &&
@@ -75,6 +103,7 @@ export default function DualTimerLane({
       syncedTimer.completedMissions !== null
     ) {
       setCompletedMissions(syncedTimer.completedMissions);
+      completedMissionsRef.current = syncedTimer.completedMissions;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedTimer, serverClockOffset]);
@@ -149,10 +178,10 @@ export default function DualTimerLane({
   };
 
   const handleClearInputs = () => {
-    setParticipantId('');
-    setTeamName('');
-    setCompletedMissions(1);
-    syncMetaToServer({ mode, participantId: '', teamName: '', completedMissions: 1 }, true);
+    setGroupNumber('');
+    setCompletedMissions(0);
+    completedMissionsRef.current = 0;
+    syncMetaToServer({ mode, participantId: '', teamName: '', completedMissions: 0 }, true);
   };
 
   const handleSave = () => {
@@ -161,23 +190,23 @@ export default function DualTimerLane({
       return;
     }
 
-    const trimmedTeam = teamName.trim();
-    if (!trimmedTeam) {
-      onShowToast(`⚠️ Nama tim pada ${laneLabel} masih kosong!`);
+    const { participantId: derivedId, teamName: derivedTeam } = buildGroupIdentity(groupNumber);
+    if (!derivedTeam) {
+      onShowToast(`⚠️ Nomor kelompok pada ${laneLabel} masih kosong!`);
       return;
     }
 
     if (mode === 'persiapan') {
-      onShowToast(`⚙️ Waktu Persiapan ${trimmedTeam} selesai. Tidak masuk peringkat.`);
+      onShowToast(`⚙️ Waktu Persiapan ${derivedTeam} selesai. Tidak masuk peringkat.`);
       lastLocalActionRef.current = Date.now();
       clearInterval(intervalRef.current);
       intervalRef.current = null;
       setIsRunning(false);
       setIsPaused(false);
       setElapsedMs(0);
-      setParticipantId('');
-      setTeamName('');
-      setCompletedMissions(1);
+      setGroupNumber('');
+      setCompletedMissions(0);
+      completedMissionsRef.current = 0;
       if (onSyncTimer) onSyncTimer(laneKey, 'clear_after_save');
       return;
     }
@@ -194,12 +223,15 @@ export default function DualTimerLane({
       setIsRunning(false);
     }
 
-    const finalId = participantId.trim() || nextSuggestedId;
+    const finalId = derivedId || nextSuggestedId;
+    const selectedMissions = Number.isFinite(Number(completedMissionsRef.current))
+      ? Number(completedMissionsRef.current)
+      : Number(completedMissions) || 0;
 
     onSaveParticipant({
       participantId: finalId,
-      team: trimmedTeam,
-      completedMissions: Number.isFinite(Number(completedMissions)) ? Number(completedMissions) : 0,
+      team: derivedTeam,
+      completedMissions: selectedMissions,
       timeMs: elapsedMs,
       timeStr: formatTimeMs(elapsedMs),
       customStatus: 'Otomatis',
@@ -208,11 +240,13 @@ export default function DualTimerLane({
     lastLocalActionRef.current = Date.now();
     setIsPaused(false);
     setElapsedMs(0);
-    setParticipantId('');
-    setTeamName('');
-    setCompletedMissions(1);
+    setGroupNumber('');
+    setCompletedMissions(0);
+    completedMissionsRef.current = 0;
     if (onSyncTimer) onSyncTimer(laneKey, 'clear_after_save');
   };
+
+  const currentIdentity = buildGroupIdentity(groupNumber);
 
   const dotClass = isRunning
     ? 'w-3 h-3 rounded-full bg-emerald-500 animate-pulse'
@@ -232,10 +266,15 @@ export default function DualTimerLane({
 
       {/* Header Lajur */}
       <div className="flex justify-between items-center">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
             {laneLabel}
           </span>
+          {currentIdentity.teamName && (
+            <span className="text-xs font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2.5 py-0.5 rounded-full">
+              {currentIdentity.teamName}
+            </span>
+          )}
           {isFrozen && (
             <span className="text-[11px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900 px-2 py-0.5 rounded-full flex items-center gap-1">
               <i className="fa-solid fa-lock text-[10px]"></i> Freeze Data
@@ -287,7 +326,7 @@ export default function DualTimerLane({
           type="button"
           onClick={() => {
             setMode('pertandingan');
-            syncMetaToServer({ mode: 'pertandingan', participantId, teamName, completedMissions }, true);
+            syncMetaToServer({ mode: 'pertandingan', ...currentIdentity, completedMissions }, true);
           }}
           className={
             mode === 'pertandingan'
@@ -295,13 +334,13 @@ export default function DualTimerLane({
               : 'flex-1 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-2 rounded-lg font-semibold text-sm transition-all'
           }
         >
-          🏆 Pertandingan
+          Pertandingan
         </button>
         <button
           type="button"
           onClick={() => {
             setMode('persiapan');
-            syncMetaToServer({ mode: 'persiapan', participantId, teamName, completedMissions }, true);
+            syncMetaToServer({ mode: 'persiapan', ...currentIdentity, completedMissions }, true);
           }}
           className={
             mode === 'persiapan'
@@ -309,57 +348,43 @@ export default function DualTimerLane({
               : 'flex-1 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 py-2 rounded-lg font-semibold text-sm transition-all'
           }
         >
-          ⚙️ Persiapan
+          Persiapan
         </button>
       </div>
 
-      {/* Input Skor & Identitas Peserta (Sesuai PRD 5.2 & 5.3) */}
+      {/* Input Skor & Identitas Peserta (Satu input Nomor Kelompok) */}
       <div className="flex flex-col gap-2.5 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-              ID Peserta
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">
+              Nomor Kelompok
             </label>
-            <input
-              type="text"
-              disabled={isFrozen}
-              value={participantId}
-              onFocus={() => { editingFieldRef.current = 'participantId'; }}
-              onBlur={() => {
-                editingFieldRef.current = null;
-                syncMetaToServer({ mode, participantId, teamName, completedMissions }, true);
-              }}
-              onChange={(e) => {
-                const val = e.target.value;
-                setParticipantId(val);
-                syncMetaToServer({ mode, participantId: val, teamName, completedMissions });
-              }}
-              placeholder={nextSuggestedId}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
-            />
+            {currentIdentity.teamName && (
+              <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 font-mono">
+                {currentIdentity.teamName}
+              </span>
+            )}
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">
-              Nama Peserta / Tim
-            </label>
-            <input
-              type="text"
-              disabled={isFrozen}
-              value={teamName}
-              onFocus={() => { editingFieldRef.current = 'teamName'; }}
-              onBlur={() => {
-                editingFieldRef.current = null;
-                syncMetaToServer({ mode, participantId, teamName, completedMissions }, true);
-              }}
-              onChange={(e) => {
-                const val = e.target.value;
-                setTeamName(val);
-                syncMetaToServer({ mode, participantId, teamName: val, completedMissions });
-              }}
-              placeholder={`Nama Kelompok ${laneLabel.slice(-1)}...`}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
-            />
-          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            disabled={isFrozen}
+            value={groupNumber}
+            onFocus={() => { editingFieldRef.current = 'groupNumber'; }}
+            onBlur={() => {
+              editingFieldRef.current = null;
+              const identity = buildGroupIdentity(groupNumber);
+              syncMetaToServer({ mode, ...identity, completedMissions }, true);
+            }}
+            onChange={(e) => {
+              const val = e.target.value;
+              setGroupNumber(val);
+              const identity = buildGroupIdentity(val);
+              syncMetaToServer({ mode, ...identity, completedMissions });
+            }}
+            placeholder={`Masukkan nomor kelompok ${laneLabel} (cth: 1, 2, 3...)`}
+            className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
+          />
         </div>
 
         {/* Dropdown Jumlah Misi yang Diselesaikan */}
@@ -370,16 +395,19 @@ export default function DualTimerLane({
           <select
             disabled={isFrozen}
             value={completedMissions}
+            onFocus={() => { editingFieldRef.current = 'completedMissions'; }}
+            onBlur={() => { editingFieldRef.current = null; }}
             onChange={(e) => {
               const val = Number(e.target.value);
               setCompletedMissions(val);
-              syncMetaToServer({ mode, participantId, teamName, completedMissions: val }, true);
+              completedMissionsRef.current = val;
+              syncMetaToServer({ mode, ...currentIdentity, completedMissions: val }, true);
             }}
             className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/40"
           >
-            {[0, 1, 2, 3, 4, 5].map((num) => (
+            {MISSION_OPTIONS.map((num) => (
               <option key={num} value={num}>
-                {num}
+                {num >= FULL_MISSION_VALUE ? 'Full Misi' : num}
               </option>
             ))}
           </select>

@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { calculateLeaderboard } from './ranking';
+import { calculateLeaderboard, formatMissionLabel } from './ranking';
 
 /**
  * Menghasilkan nama file sesuai PRD Bagian 7:
@@ -114,7 +114,7 @@ export async function exportLeaderboardToExcel({
       rank: row.rank,
       participantId: row.participantId || `PESERTA-${String(row.rank).padStart(3, '0')}`,
       team: row.team,
-      completedMissions: row.completedMissions ?? 1,
+      completedMissions: formatMissionLabel(row.completedMissions ?? 0),
       timeStr: row.timeStr || '00:00:000',
       status: row.status,
     });

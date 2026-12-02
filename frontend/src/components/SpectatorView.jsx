@@ -1,14 +1,75 @@
-import React, { useState } from 'react';
-import { calculateLeaderboard } from '../utils/ranking';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { calculateLeaderboard, formatMissionLabel } from '../utils/ranking';
+import SpectatorTimerLane from './SpectatorTimerLane';
+import ConfettiBurst from './ConfettiBurst';
 
 export default function SpectatorView({
   activeTab,
   participants,
   matchStatus,
   eventConfig,
+  timers = {},
+  serverClockOffset = 0,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [displayMode, setDisplayMode] = useState('table'); // 'table' | 'card'
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [confettiKey, setConfettiKey] = useState(0);
+
+  const prevMatchStatusRef = useRef(matchStatus);
+  const prevTabRef = useRef(activeTab);
+  const cardRefs = useRef({});
+  const prevPositionsRef = useRef({});
+
+  // Trigger confetti otomatis saat pertandingan baru selesai
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      prevMatchStatusRef.current = matchStatus;
+      prevPositionsRef.current = {};
+      return;
+    }
+
+    if (prevMatchStatusRef.current !== 'selesai' && matchStatus === 'selesai') {
+      setConfettiKey((k) => k + 1);
+    }
+    prevMatchStatusRef.current = matchStatus;
+  }, [matchStatus, activeTab]);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(
+        Boolean(document.fullscreenElement || document.webkitFullscreenElement)
+      );
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      const fsElement =
+        document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsElement) {
+        const target = document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        } else if (target.webkitRequestFullscreen) {
+          await target.webkitRequestFullscreen();
+        }
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        await document.webkitExitFullscreen();
+      }
+    } catch (err) {
+      console.error('Fullscreen toggle error:', err);
+    }
+  };
 
   const rankedData = calculateLeaderboard(participants);
   const filteredData = rankedData.filter(
@@ -16,6 +77,40 @@ export default function SpectatorView({
       item.team.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.participantId || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  // FLIP Animation: animasikan pergeseran kartu saat urutan peringkat berubah
+  useLayoutEffect(() => {
+    const newPositions = {};
+    const movedNodes = [];
+
+    filteredData.forEach((row) => {
+      const node = cardRefs.current[row.id];
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      newPositions[row.id] = rect.top;
+
+      const prevTop = prevPositionsRef.current[row.id];
+      if (prevTop !== undefined && Math.abs(prevTop - rect.top) > 1) {
+        const deltaY = prevTop - rect.top;
+        node.style.transition = 'none';
+        node.style.transform = `translateY(${deltaY}px)`;
+        movedNodes.push(node);
+      }
+    });
+
+    if (movedNodes.length > 0) {
+      // Force reflow agar browser mencatat posisi awal sebelum transisi
+      movedNodes[0].getBoundingClientRect();
+      requestAnimationFrame(() => {
+        movedNodes.forEach((node) => {
+          node.style.transition = 'transform 550ms cubic-bezier(0.22, 1, 0.36, 1)';
+          node.style.transform = '';
+        });
+      });
+    }
+
+    prevPositionsRef.current = newPositions;
+  }, [filteredData]);
 
   const boardTitle = activeTab === 'lb1' ? 'LEADERBOARD 1' : 'LEADERBOARD 2';
 
@@ -94,9 +189,19 @@ export default function SpectatorView({
               </p>
             </div>
           </div>
-          <span className="text-xs font-extrabold uppercase tracking-wider bg-white text-emerald-800 px-3 py-1 rounded-full">
-            FINAL RESULT
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfettiKey((k) => k + 1)}
+              title="Putar ulang animasi perayaan"
+              className="text-xs font-bold bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-full transition-colors flex items-center gap-1"
+            >
+              <i className="fa-solid fa-sparkles"></i> Rayakan
+            </button>
+            <span className="text-xs font-extrabold uppercase tracking-wider bg-white text-emerald-800 px-3 py-1 rounded-full">
+              FINAL RESULT
+            </span>
+          </div>
         </div>
       );
     }
@@ -134,23 +239,57 @@ export default function SpectatorView({
 
   return (
     <div className="flex flex-col items-center justify-start pt-2 w-full animate-fade-in pb-10">
+      <ConfettiBurst triggerKey={confettiKey} />
       {/* Header Title */}
       <div className="flex items-center gap-3 mb-4">
-        <i className="fa-solid fa-trophy text-amber-500 text-2xl"></i>
-        <div className="text-center sm:text-left">
+        <div className="text-center">
           <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
             Papan Peringkat Kelompok Praktikum
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Urutan otomatis berdasarkan Penyelesaian Full 5 Misi &amp; Waktu Tercepat
-          </p>
         </div>
       </div>
 
       {renderMatchBanner()}
 
+      {/* Live Timer Section (Sinkron Real-time dengan Admin per Leaderboard) */}
+      <div className="w-full max-w-7xl mb-8">
+        <div className="flex items-center justify-between mb-3 px-1">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm sm:text-base font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide">
+              Timer Live — {boardTitle}
+            </h3>
+          </div>
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Waktu Persiapan &amp; Pertandingan
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <SpectatorTimerLane
+            key={`${activeTab}-A`}
+            laneLabel="Lajur A"
+            accentColor="bg-blue-500"
+            syncedTimer={timers.A}
+            serverClockOffset={serverClockOffset}
+            matchStatus={matchStatus}
+          />
+          <SpectatorTimerLane
+            key={`${activeTab}-B`}
+            laneLabel="Lajur B"
+            accentColor="bg-purple-500"
+            syncedTimer={timers.B}
+            serverClockOffset={serverClockOffset}
+            matchStatus={matchStatus}
+          />
+        </div>
+      </div>
+
       {/* Main Leaderboard Card Box */}
-      <div className="w-full max-w-5xl bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-indigo-100 dark:border-slate-800 flex flex-col relative overflow-hidden card-hover transition-colors">
+      <div
+        className={`w-full ${
+          isFullscreen ? 'max-w-7xl' : 'max-w-5xl'
+        } bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-indigo-100 dark:border-slate-800 flex flex-col relative overflow-hidden card-hover transition-all`}
+      >
         {/* Card Header */}
         <div className="bg-indigo-50 dark:bg-slate-800/80 border-b border-indigo-100 dark:border-slate-700 px-6 py-4 flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-3">
@@ -182,101 +321,35 @@ export default function SpectatorView({
               />
             </div>
 
-            {/* Display Mode Switch */}
-            <div className="flex bg-indigo-100/80 dark:bg-slate-800 p-0.5 rounded-lg border border-indigo-200/50 dark:border-slate-700">
-              <button
-                onClick={() => setDisplayMode('table')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                  displayMode === 'table'
-                    ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm'
-                    : 'text-indigo-500 dark:text-slate-400 hover:text-indigo-800 dark:hover:text-white'
-                }`}
-                title="Tampilan Tabel Lengkap (PRD)"
-              >
-                <i className="fa-solid fa-table-list mr-1"></i> Tabel
-              </button>
-              <button
-                onClick={() => setDisplayMode('card')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                  displayMode === 'card'
-                    ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm'
-                    : 'text-indigo-500 dark:text-slate-400 hover:text-indigo-800 dark:hover:text-white'
-                }`}
-                title="Tampilan Kartu"
-              >
-                <i className="fa-solid fa-grip-lines mr-1"></i> Kartu
-              </button>
-            </div>
+            {/* Fullscreen Toggle Button */}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Keluar dari Mode Layar Penuh (Esc)' : 'Tampilkan Layar Penuh (Fullscreen)'}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all flex items-center gap-1.5 shadow-xs ${
+                isFullscreen
+                  ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                  : 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-slate-700 hover:bg-indigo-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              <i className={`fa-solid ${isFullscreen ? 'fa-compress' : 'fa-expand'}`}></i>
+              <span className="hidden sm:inline">
+                {isFullscreen ? 'Keluar Fullscreen' : 'Fullscreen'}
+              </span>
+            </button>
           </div>
         </div>
 
-        {/* Ranking Content */}
-        <div className="w-full min-h-[320px] max-h-[540px] overflow-y-auto p-4">
+        {/* Ranking Content (Tampilan Kartu) */}
+        <div
+          className={`w-full min-h-[320px] ${
+            isFullscreen ? 'max-h-none' : 'max-h-[540px]'
+          } overflow-y-auto p-4`}
+        >
           {filteredData.length === 0 ? (
             <div className="p-12 text-center text-slate-400 italic flex flex-col items-center gap-2">
               <i className="fa-solid fa-clipboard-list text-3xl text-slate-300 dark:text-slate-600"></i>
               <span>Belum ada data peserta untuk papan peringkat ini...</span>
-            </div>
-          ) : displayMode === 'table' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider bg-slate-50/80 dark:bg-slate-800/60">
-                    <th className="py-3 px-4 text-center w-20">Peringkat</th>
-                    <th className="py-3 px-3">ID Peserta</th>
-                    <th className="py-3 px-4">Nama Peserta / Tim</th>
-                    <th className="py-3 px-4 text-center">Jumlah Misi yang Diselesaikan</th>
-                    <th className="py-3 px-4 text-center">Waktu (Kecepatan)</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                  {filteredData.map((row) => {
-                    const style = getRankBadge(row.rank);
-                    return (
-                      <tr
-                        key={row.id}
-                        className={`transition-all duration-150 ${style.row}`}
-                      >
-                        <td className="py-3.5 px-4 text-center">
-                          <div
-                            className={`w-9 h-9 mx-auto rounded-full flex items-center justify-center font-bold text-sm ${style.badge}`}
-                          >
-                            {row.rank}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3 font-mono text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                          {row.participantId}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center">
-                            <span className="text-base">{row.team}</span>
-                            {style.medal}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700">
-                            <i className="fa-solid fa-list-check text-indigo-500"></i>
-                            {row.completedMissions ?? 1} Misi
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span
-                            className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 px-3 py-1 rounded-lg font-digital text-base border border-indigo-100 dark:border-indigo-800"
-                            title="Waktu Penyelesaian"
-                          >
-                            <i className="fa-regular fa-clock mr-1.5"></i>
-                            {row.timeStr}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          {getStatusBadge(row.status)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -285,7 +358,16 @@ export default function SpectatorView({
                 return (
                   <div
                     key={row.id}
-                    className={`flex flex-wrap justify-between items-center p-4 rounded-xl border transition-all duration-200 gap-3 ${style.row}`}
+                    ref={(el) => {
+                      if (el) {
+                        cardRefs.current[row.id] = el;
+                      } else {
+                        delete cardRefs.current[row.id];
+                      }
+                    }}
+                    className={`flex flex-wrap justify-between items-center p-4 rounded-xl border gap-3 rank-card-interactive ${
+                      row.rank === 1 ? 'rank-first-card' : ''
+                    } ${style.row}`}
                   >
                     <div className="flex items-center gap-4">
                       <div
@@ -311,7 +393,7 @@ export default function SpectatorView({
                           Jumlah Misi
                         </span>
                         <span className="font-bold text-base text-indigo-600 dark:text-indigo-400">
-                          {row.completedMissions ?? 1} Misi
+                          {formatMissionLabel(row.completedMissions ?? 0)}
                         </span>
                       </div>
                       <div className="text-right">
@@ -336,7 +418,7 @@ export default function SpectatorView({
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
             <i className="fa-solid fa-circle-info text-indigo-500 dark:text-indigo-400"></i>
             <span>
-              Total Peserta: <b>{rankedData.length} Tim</b> • Syarat Peringkat Utama: <b>Full 5 Misi</b> + Waktu Tercepat
+              Total Peserta: <b>{rankedData.length} Tim</b> • Syarat Peringkat Utama: <b>Full 8 Misi</b> + Waktu Tercepat
             </span>
           </div>
         </div>

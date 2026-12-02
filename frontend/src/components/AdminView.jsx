@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import DualTimerLane from './DualTimerLane';
-import { calculateLeaderboard, formatTimeMs, parseTimeStrToMs } from '../utils/ranking';
+import {
+  calculateLeaderboard,
+  formatTimeMs,
+  parseTimeStrToMs,
+  MISSION_OPTIONS,
+  FULL_MISSION_VALUE,
+  formatMissionLabel,
+} from '../utils/ranking';
 
 export default function AdminView({
   activeTab,
@@ -105,7 +112,7 @@ export default function AdminView({
     if (status === 'Pemenang') {
       return (
         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-          🏆 Pemenang
+          Pemenang
         </span>
       );
     }
@@ -245,7 +252,6 @@ export default function AdminView({
       {/* Header Panel Kendali Waktu */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2">
-          <i className="fa-solid fa-stopwatch text-indigo-600 dark:text-indigo-400 text-xl"></i>
           <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">
             Panel Kendali Waktu
           </h2>
@@ -301,7 +307,7 @@ export default function AdminView({
             <p className="text-slate-500 dark:text-slate-400 text-sm">
               Target Papan:{' '}
               <span className="font-semibold text-indigo-600 dark:text-indigo-400">{boardTitle}</span> • Diurutkan
-              berdasarkan Full 5 Misi &amp; Waktu Tercepat
+              berdasarkan Full 8 Misi &amp; Waktu Tercepat
             </p>
           </div>
           <button
@@ -353,8 +359,14 @@ export default function AdminView({
                       </td>
                       <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-100">{row.team}</td>
                       <td className="py-3 px-3 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">
-                          {row.completedMissions ?? 1} Misi
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold border ${
+                            (row.completedMissions ?? 0) >= FULL_MISSION_VALUE
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                              : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-100 dark:border-indigo-800'
+                          }`}
+                        >
+                          {formatMissionLabel(row.completedMissions ?? 0)}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center font-digital text-sm text-indigo-700 dark:text-indigo-400">
@@ -480,9 +492,9 @@ export default function AdminView({
                   onChange={(e) => setFormMissions(Number(e.target.value))}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100"
                 >
-                  {[0, 1, 2, 3, 4, 5].map((num) => (
+                  {MISSION_OPTIONS.map((num) => (
                     <option key={num} value={num}>
-                      {num}
+                      {num >= FULL_MISSION_VALUE ? 'Full Misi' : num}
                     </option>
                   ))}
                 </select>

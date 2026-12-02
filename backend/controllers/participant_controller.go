@@ -96,7 +96,7 @@ func CreateParticipant(c *gin.Context) {
 	}
 
 	missions := req.CompletedMissions
-	if missions < 0 || missions > 5 {
+	if missions < 0 || missions > services.FullMissionValue {
 		missions = 0
 	}
 
@@ -148,7 +148,7 @@ func UpdateParticipant(c *gin.Context) {
 		participant.ParticipantID = req.ParticipantID
 	}
 	participant.Team = req.Team
-	if req.CompletedMissions >= 0 && req.CompletedMissions <= 5 {
+	if req.CompletedMissions >= 0 && req.CompletedMissions <= services.FullMissionValue {
 		participant.CompletedMissions = req.CompletedMissions
 	}
 	participant.TimeMs = req.TimeMs

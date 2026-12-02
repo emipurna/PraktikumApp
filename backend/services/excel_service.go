@@ -173,11 +173,16 @@ func GenerateLeaderboardExcel(sheetTitle string, ranked []RankedParticipant) (*e
 			pID = fmt.Sprintf("PESERTA-%03d", row.Rank)
 		}
 
+		missionText := fmt.Sprintf("%d Misi", row.CompletedMissions)
+		if row.CompletedMissions >= FullMissionValue {
+			missionText = "Full Misi"
+		}
+
 		values := []interface{}{
 			row.Rank,
 			pID,
 			row.Team,
-			row.CompletedMissions,
+			missionText,
 			row.TimeStr,
 			row.Status,
 		}

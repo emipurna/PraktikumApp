@@ -25,27 +25,35 @@ export function parseTimeStrToMs(timeStr) {
   return 0;
 }
 
+export const FULL_MISSION_VALUE = 9;
+export const MISSION_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 8, FULL_MISSION_VALUE];
+
+export function formatMissionLabel(value) {
+  const num = Number.isFinite(Number(value)) ? Number(value) : 0;
+  return num >= FULL_MISSION_VALUE ? 'Full Misi' : `${num} Misi`;
+}
+
 /**
  * Aturan Perangkingan:
- * 1. Peserta yang sudah menyelesaikan FULL 5 Misi berada di urutan teratas
+ * 1. Peserta yang memilih "Full Misi" (nilai 9) berada di urutan teratas
  *    dan diurutkan berdasarkan kecepatan (waktu tercepat / timeMs terkecil = Peringkat 1).
- * 2. Peserta yang belum mencapai 5 misi diurutkan di bawahnya berdasarkan jumlah misi terbanyak
+ * 2. Peserta dengan jumlah misi 0-8 diurutkan di bawahnya berdasarkan jumlah misi terbanyak
  *    lalu waktu tercepat.
  * 3. Status otomatis:
- *    - Jika full 5 misi: peringkat 1 = Pemenang, lainnya = Lolos.
- *    - Jika belum full (< 5 misi): Belum Full Misi.
+ *    - Jika Full Misi: peringkat 1 = Pemenang, lainnya = Lolos.
+ *    - Jika belum Full Misi (0-8): Belum Full Misi.
  */
 export function calculateLeaderboard(participants = []) {
   const sorted = [...participants].sort((a, b) => {
-    const missionsA = Number.isFinite(Number(a.completedMissions)) ? Number(a.completedMissions) : 1;
-    const missionsB = Number.isFinite(Number(b.completedMissions)) ? Number(b.completedMissions) : 1;
+    const missionsA = Number.isFinite(Number(a.completedMissions)) ? Number(a.completedMissions) : 0;
+    const missionsB = Number.isFinite(Number(b.completedMissions)) ? Number(b.completedMissions) : 0;
 
-    // Prioritaskan peserta yang menyelesaikan misi lebih banyak (khususnya full 5 misi)
+    // Prioritaskan peserta yang menyelesaikan misi lebih banyak (khususnya Full Misi)
     if (missionsB !== missionsA) {
       return missionsB - missionsA;
     }
 
-    // Jika jumlah misi sama (misal sama-sama 5 misi), urutkan berdasarkan waktu tercepat
+    // Jika jumlah misi sama (misal sama-sama Full Misi), urutkan berdasarkan waktu tercepat
     const timeA = a.timeMs > 0 ? a.timeMs : Number.MAX_SAFE_INTEGER;
     const timeB = b.timeMs > 0 ? b.timeMs : Number.MAX_SAFE_INTEGER;
     return timeA - timeB;
@@ -53,11 +61,11 @@ export function calculateLeaderboard(participants = []) {
 
   return sorted.map((item, idx) => {
     const rank = idx + 1;
-    const completedMissions = Number.isFinite(Number(item.completedMissions)) ? Number(item.completedMissions) : 1;
+    const completedMissions = Number.isFinite(Number(item.completedMissions)) ? Number(item.completedMissions) : 0;
 
     let computedStatus = item.customStatus;
     if (!computedStatus || computedStatus === 'Otomatis') {
-      if (completedMissions >= 5) {
+      if (completedMissions >= FULL_MISSION_VALUE) {
         computedStatus = rank === 1 ? 'Pemenang' : 'Lolos';
       } else {
         computedStatus = 'Belum Full Misi';

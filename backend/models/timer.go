@@ -12,6 +12,6 @@ type LaneTimer struct {
 	Mode              string    `gorm:"type:varchar(20);not null;default:'pertandingan'" json:"mode"`
 	ParticipantID     string    `gorm:"type:varchar(50)" json:"participantId"`
 	TeamName          string    `gorm:"type:varchar(255)" json:"teamName"`
-	CompletedMissions int       `gorm:"not null;default:1" json:"completedMissions"`
+	CompletedMissions int       `gorm:"not null;default:0" json:"completedMissions"`
 	UpdatedAt         time.Time `json:"updatedAt"`
 }

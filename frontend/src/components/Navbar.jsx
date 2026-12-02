@@ -4,6 +4,7 @@ export default function Navbar({
   activeTab,
   onSwitchTab,
   view,
+  showAdminAuthButton = false,
   onToggleAuthView,
   darkMode,
   onToggleDarkMode,
@@ -38,7 +39,7 @@ export default function Navbar({
 
   return (
     <nav className="flex flex-wrap items-center justify-between bg-white dark:bg-slate-900 px-6 py-3 shadow-sm border-b border-slate-200 dark:border-slate-800 shrink-0 z-10 relative gap-3 transition-colors duration-200">
-      {/* Left: Settings (Hanya tampil jika login sebagai admin) & Title */}
+      {/* Left: Settings & Title (Disembunyikan pada tampilan user) */}
       <div className="flex items-center gap-4">
         {view === 'admin' && (
           <button
@@ -49,22 +50,24 @@ export default function Navbar({
             <i className="fa-solid fa-gear text-lg"></i>
           </button>
         )}
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-800 dark:text-slate-100 text-lg tracking-tight">
-              Praktikum<span className="text-indigo-600 dark:text-indigo-400">App</span>
-            </span>
-            <span
-              className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${currentStatus.cls}`}
-            >
-              <span className={`w-2 h-2 rounded-full ${currentStatus.dot}`}></span>
-              {currentStatus.label}
+        {view !== 'user' && (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-800 dark:text-slate-100 text-lg tracking-tight">
+                Praktikum<span className="text-indigo-600 dark:text-indigo-400">App</span>
+              </span>
+              <span
+                className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${currentStatus.cls}`}
+              >
+                <span className={`w-2 h-2 rounded-full ${currentStatus.dot}`}></span>
+                {currentStatus.label}
+              </span>
+            </div>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              {eventConfig.eventName} • {eventConfig.eventDate}
             </span>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-            {eventConfig.eventName} • {eventConfig.eventDate}
-          </span>
-        </div>
+        )}
       </div>
 
       {/* Center: Leaderboard Tabs */}
@@ -136,22 +139,34 @@ export default function Navbar({
           ></i>
         </div>
 
-        {/* Login / Logout Admin Button */}
-        <button
-          onClick={onToggleAuthView}
-          className={
-            view === 'admin'
-              ? 'px-4 py-2 text-sm font-semibold bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-lg shadow-sm transition-all flex items-center gap-2 border border-rose-200 dark:border-rose-900/50'
-              : 'px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-md hover:shadow-lg transition-all flex items-center gap-2'
-          }
-        >
-          <i
-            className={`fa-solid ${
-              view === 'admin' ? 'fa-arrow-right-from-bracket' : 'fa-shield-halved'
-            }`}
-          ></i>
-          <span>{view === 'admin' ? 'Logout Admin' : 'Login Admin'}</span>
-        </button>
+        {/* Login / Logout Admin Button (Hanya tampil jika ?mode=admin atau sedang login) */}
+        {showAdminAuthButton && (
+          <button
+            onClick={onToggleAuthView}
+            className={
+              view === 'admin'
+                ? 'px-4 py-2 text-sm font-semibold bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-lg shadow-sm transition-all flex items-center gap-2 border border-rose-200 dark:border-rose-900/50'
+                : 'px-4 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-md hover:shadow-lg transition-all flex items-center gap-2'
+            }
+          >
+            <i
+              className={`fa-solid ${
+                view === 'admin'
+                  ? 'fa-arrow-right-from-bracket'
+                  : view === 'login'
+                  ? 'fa-eye'
+                  : 'fa-shield-halved'
+              }`}
+            ></i>
+            <span>
+              {view === 'admin'
+                ? 'Logout Admin'
+                : view === 'login'
+                ? 'Lihat Papan Skor'
+                : 'Login Admin'}
+            </span>
+          </button>
+        )}
       </div>
     </nav>
   );

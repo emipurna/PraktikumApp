@@ -62,8 +62,23 @@ const INITIAL_STATUS = {
   lb2: 'belum_mulai',
 };
 
+const ADMIN_SESSION_KEY = 'leaderboard_admin_logged_in';
+
 export default function App() {
-  const [view, setView] = useState('user'); // 'user' | 'login' | 'admin'
+  const isAdminModeParam =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'admin';
+
+  const [view, setView] = useState(() => {
+    try {
+      if (sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true') {
+        return 'admin';
+      }
+    } catch {
+      // ignore storage error
+    }
+    return isAdminModeParam ? 'login' : 'user';
+  }); // 'user' | 'login' | 'admin'
   const [activeTab, setActiveTab] = useState('lb1');
   const [isDownloading, setIsDownloading] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -230,6 +245,11 @@ export default function App() {
 
   const handleToggleAuthView = () => {
     if (view === 'admin') {
+      try {
+        sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      } catch {
+        // ignore storage error
+      }
       setView('user');
       setShowSettingsModal(false);
       showToast('👋 Berhasil Logout. Mode Peserta/Penonton aktif.');
@@ -241,6 +261,11 @@ export default function App() {
   };
 
   const handleLoginSuccess = (username) => {
+    try {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+    } catch {
+      // ignore storage error
+    }
     setView('admin');
     showToast(`✅ Login Berhasil! Selamat datang ${username}.`);
   };
@@ -415,12 +440,17 @@ export default function App() {
   );
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
+    <div
+      className={`flex flex-col h-screen overflow-hidden text-slate-800 dark:text-slate-100 transition-colors duration-200 ${
+        view === 'user' ? 'spectator-tech-bg' : 'bg-slate-50 dark:bg-slate-950'
+      }`}
+    >
       {/* TOP NAVIGATION BAR */}
       <Navbar
         activeTab={activeTab}
         onSwitchTab={(tab) => setActiveTab(tab)}
         view={view}
+        showAdminAuthButton={isAdminModeParam || view === 'admin' || view === 'login'}
         onToggleAuthView={handleToggleAuthView}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
@@ -437,6 +467,8 @@ export default function App() {
             participants={currentParticipants}
             matchStatus={currentMatchStatus}
             eventConfig={eventConfig}
+            timers={timersByBoard[activeTab] || {}}
+            serverClockOffset={serverClockOffset}
           />
         )}
 

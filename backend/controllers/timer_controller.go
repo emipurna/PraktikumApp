@@ -30,7 +30,7 @@ func getOrCreateLaneTimer(boardID, lane string) models.LaneTimer {
 			ElapsedMs:         0,
 			StartedAtMs:       0,
 			Mode:              "pertandingan",
-			CompletedMissions: 1,
+			CompletedMissions: 0,
 		}
 		config.DB.Create(&timer)
 	}
@@ -109,14 +109,14 @@ func UpdateLaneTimer(c *gin.Context) {
 		timer.StartedAtMs = 0
 		timer.ParticipantID = ""
 		timer.TeamName = ""
-		timer.CompletedMissions = 1
+		timer.CompletedMissions = 0
 	case "update_meta":
 		if req.Mode == "pertandingan" || req.Mode == "persiapan" {
 			timer.Mode = req.Mode
 		}
 		timer.ParticipantID = req.ParticipantID
 		timer.TeamName = req.TeamName
-		if req.CompletedMissions >= 0 && req.CompletedMissions <= 5 {
+		if req.CompletedMissions >= 0 && req.CompletedMissions <= 9 {
 			timer.CompletedMissions = req.CompletedMissions
 		}
 	default:

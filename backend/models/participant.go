@@ -7,7 +7,7 @@ type Participant struct {
 	BoardID           string    `gorm:"index;type:varchar(20);not null" json:"boardId"` // lb1, lb2
 	ParticipantID     string    `gorm:"type:varchar(50);not null" json:"participantId"`
 	Team              string    `gorm:"type:varchar(255);not null" json:"team"`
-	CompletedMissions int       `gorm:"not null;default:1" json:"completedMissions"`
+	CompletedMissions int       `gorm:"not null;default:0" json:"completedMissions"`
 	TimeMs            int64     `gorm:"not null;default:0" json:"timeMs"`
 	TimeStr           string    `gorm:"type:varchar(20);not null" json:"timeStr"`
 	CustomStatus      string    `gorm:"type:varchar(30);not null;default:'Otomatis'" json:"customStatus"` // Otomatis, Pemenang, Lolos, Gugur

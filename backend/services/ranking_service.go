@@ -31,19 +31,21 @@ func FormatTimeMs(ms int64) string {
 	return fmt.Sprintf("%02d:%02d:%03d", minutes, seconds, millis)
 }
 
-// CalculateLeaderboard mengurutkan peserta yang menyelesaikan full 5 misi terlebih dahulu
-// berdasarkan waktu tercepat (timeMs ascending), diikuti peserta dengan misi < 5.
+const FullMissionValue = 9
+
+// CalculateLeaderboard mengurutkan peserta dengan status Full Misi (nilai 9) terlebih dahulu
+// berdasarkan waktu tercepat (timeMs ascending), diikuti peserta dengan misi 0-8.
 func CalculateLeaderboard(participants []models.Participant) []RankedParticipant {
 	sorted := make([]models.Participant, len(participants))
 	copy(sorted, participants)
 
 	sort.SliceStable(sorted, func(i, j int) bool {
 		missionsA := sorted[i].CompletedMissions
-		if missionsA < 0 || missionsA > 5 {
+		if missionsA < 0 || missionsA > FullMissionValue {
 			missionsA = 0
 		}
 		missionsB := sorted[j].CompletedMissions
-		if missionsB < 0 || missionsB > 5 {
+		if missionsB < 0 || missionsB > FullMissionValue {
 			missionsB = 0
 		}
 
@@ -66,13 +68,13 @@ func CalculateLeaderboard(participants []models.Participant) []RankedParticipant
 	for idx, p := range sorted {
 		rank := idx + 1
 		missions := p.CompletedMissions
-		if missions < 0 || missions > 5 {
+		if missions < 0 || missions > FullMissionValue {
 			missions = 0
 		}
 
 		status := p.CustomStatus
 		if status == "" || status == "Otomatis" {
-			if missions >= 5 {
+			if missions >= FullMissionValue {
 				if rank == 1 {
 					status = "Pemenang"
 				} else {
